@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+  <head>
+    <title>User Home</title>
+  </head>
+  <body>
+    <h2>Welcome {{ request.user.username }}</h2>
+    <p>You are logged in successfully.</p>
+
+    <form method="post" action="{% url 'user_logout' %}">
+      {% csrf_token %}
+      <button type="submit">Logout</button>
+    </form>
+    <a href="/chat/">Open Chat</a>
+  </body>
+</html>

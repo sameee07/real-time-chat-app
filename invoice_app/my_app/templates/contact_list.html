@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Contact List</title>
+  </head>
+  <body>
+    <h2>All Contacts</h2>
+
+    {% for contact in contacts %}
+    <p>
+      <strong>{{ contact.name }}</strong><br />
+      Email: {{ contact.email }}<br />
+      Age: {{ contact.age }}<br />
+
+      <a href="/my_app/contacts/{{ contact.id }}/"> View Details </a>
+      <a href="/my_app/contacts/edit/{{ contact.id }}/">Edit</a>
+
+      <a href="/my_app/contacts/delete/{{ contact.id }}/">Delete</a>
+    </p>
+    <hr />
+    {% empty %}
+    <p>No contacts found</p>
+    {% endfor %}
+  </body>
+</html>

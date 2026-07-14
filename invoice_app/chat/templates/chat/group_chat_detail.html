@@ -1,0 +1,767 @@
+{% comment %} <!doctype html>
+<html>
+  <head>
+    <title>Group Chat</title>
+
+    <style>
+      body {
+        font-family: Arial;
+        background: #f0f2f5;
+        margin: 0;
+      }
+      .chat-container {
+        max-width: 800px;
+        margin: auto;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+      }
+      .chat-header {
+        padding: 15px;
+        border-bottom: 1px solid #ddd;
+      }
+      .chat-messages {
+        flex: 1;
+        padding: 15px;
+        overflow-y: auto;
+        background: #e5ddd5;
+      }
+      .message {
+        max-width: 70%;
+        margin-bottom: 10px;
+        padding: 10px;
+        border-radius: 6px;
+      }
+      .you {
+        background: #dcf8c6;
+        margin-left: auto;
+        text-align: right;
+      }
+      .other {
+        background: #fff;
+      }
+      .sender {
+        font-weight: bold;
+        font-size: 12px;
+      }
+      .message-footer {
+        font-size: 11px;
+        color: #555;
+      }
+      .chat-input {
+        display: flex;
+        padding: 10px;
+        border-top: 1px solid #ddd;
+      }
+      .chat-input input {
+        flex: 1;
+        padding: 10px;
+      }
+      .chat-input button {
+        margin-left: 10px;
+      }
+      .delivery-tooltip {
+        position: absolute;
+        background: rgba(0, 0, 0, 0.8);
+        color: #fff;
+        padding: 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        z-index: 1000;
+        pointer-events: none;
+        display: none;
+        max-width: 250px;
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="chat-container">
+      <div class="chat-header">
+        <strong>👥 {{ group.name }}</strong>
+      </div>
+
+      <div class="chat-messages" id="chat-box">
+        {% for msg in messages %}
+        <div
+          class="message {% if msg.sender == request.user %}you{% else %}other{% endif %}"
+        >
+          <div class="sender">{{ msg.sender.username }}</div>
+          <div>{{ msg.text }}</div>
+
+          {% if msg.sender == request.user %}
+          <div class="message-footer" id="status-{{ msg.id }}">
+            {% if message_status.msg.id == "seen" %} ✔✔ Seen {% elif
+            message_status.msg.id == "delivered" %} ✔✔ Delivered {% else %} ✔
+            Sent {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% empty %}
+        <p>No messages yet</p>
+        {% endfor %}
+      </div>
+
+      <div class="chat-input">
+        <input id="message-input" placeholder="Type message..." />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
+    <script>
+      let socket = null;
+      let pingInterval = null;
+      let reconnectTimeout = null;
+      function connectSocket() {
+        socket = new WebSocket(
+          "ws://" + window.location.host + "/ws/groups/{{ group.id }}/",
+        );
+
+        socket.onopen = () => {
+          console.log("✅ Group socket connected");
+
+          // Ping every 25s
+          pingInterval = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "ping" }));
+            }
+          }, 25000);
+        };
+
+        socket.onclose = (e) => {
+          console.log("❌ Group socket closed", e.code);
+
+          clearInterval(pingInterval);
+
+          reconnectTimeout = setTimeout(() => {
+            connectSocket();
+          }, 3000);
+        };
+
+        socket.onerror = () => {
+          socket.close();
+        };
+
+        socket.onmessage = handleSocketMessage;
+      }
+
+      function handleSocketMessage(e) {
+        const data = JSON.parse(e.data);
+
+        // Ignore pong
+        if (data.type === "pong") return;
+
+        if (data.type === "group_message") {
+          renderMessage(data);
+          sendDeliveryAck(data.message_id);
+        }
+
+        if (data.type === "status_update") {
+          updateStatus(data.message_id, data.status);
+        }
+      }
+
+      function sendMessage() {
+        const input = document.getElementById("message-input");
+        if (!input.value.trim()) return;
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ message: input.value }));
+        }
+
+        input.value = "";
+      }
+
+      function sendDeliveryAck(id) {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: "delivery_ack",
+              message_id: id,
+            }),
+          );
+        }
+      }
+
+      function renderMessage(data) {
+        const box = document.getElementById("chat-box");
+        const div = document.createElement("div");
+
+        const isYou = data.sender === "{{ request.user.username }}";
+
+        div.className = "message " + (isYou ? "you" : "other");
+
+        div.innerHTML = `
+    <div class="sender">${data.sender}</div>
+    <div>${data.message}</div>
+    ${isYou ? `<div class="message-footer" id="status-${data.message_id}">✔ Sent</div>` : ""}
+  `;
+
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function updateStatus(id, status) {
+        const el = document.getElementById("status-" + id);
+        if (!el) return;
+
+        if (status === "seen") {
+          el.innerText = "✔✔ Seen";
+        } else if (status === "delivered" && el.innerText !== "✔✔ Seen") {
+          el.innerText = "✔✔ Delivered";
+        }
+      }
+
+      // Hover Delivery Details Logic
+      let tooltip = null;
+
+      function createTooltip() {
+        if (tooltip) return;
+        tooltip = document.createElement("div");
+        tooltip.className = "delivery-tooltip";
+        document.body.appendChild(tooltip);
+      }
+
+      function hideTooltip() {
+        if (tooltip) tooltip.style.display = "none";
+      }
+
+      document.addEventListener("mouseover", function (e) {
+        const msg = e.target.closest(".message.you");
+        if (!msg) return;
+
+        showDeliveryDetails(msg);
+      });
+
+      document.addEventListener("mouseout", function (e) {
+        const msg = e.target.closest(".message.you");
+        if (!msg) return;
+        if (msg.contains(e.relatedTarget)) return; // Ignor child transitions
+        hideTooltip();
+      });
+
+      async function showDeliveryDetails(targetEl) {
+        createTooltip();
+
+        const footer = targetEl.querySelector(".message-footer");
+        if (!footer || !footer.id.startsWith("status-")) return;
+
+        const messageId = footer.id.replace("status-", "");
+
+        // Initial Position
+        const rect = targetEl.getBoundingClientRect();
+        tooltip.style.left = rect.left + "px";
+        tooltip.style.top = rect.bottom + 5 + "px";
+        tooltip.style.display = "block";
+        tooltip.innerHTML = "Loading...";
+
+        try {
+          const res = await fetch(
+            `/chat/message/${messageId}/delivery-details/`,
+          );
+          if (!res.ok) throw new Error("Failed");
+
+          const data = await res.json();
+
+          // Re-check if mouse is still there? Not critical strictly but good UX.
+          // We'll just update content.
+
+          if (data.error) {
+            tooltip.innerHTML = data.error;
+            return;
+          }
+
+          if (data.length === 0) {
+            tooltip.innerHTML = "No delivery info";
+            return;
+          }
+
+          let html = "<strong>Delivery Status:</strong><br>";
+          data.forEach((d) => {
+            const status = d.delivered_at
+              ? `<span style='color:#4cd964'>Delivered at ${d.delivered_at}</span>`
+              : "<span style='color:#ff3b30'>Not delivered</span>";
+            html += `${d.user}: ${status}<br>`;
+          });
+          tooltip.innerHTML = html;
+
+          // Adjust position if it went off screen or something?
+          // Simple strict placement is usually fine for this task.
+          tooltip.style.left = rect.left + "px";
+          tooltip.style.top = rect.bottom + 5 + "px";
+        } catch (err) {
+          tooltip.innerHTML = "Error loading details";
+        }
+      }
+      connectSocket();
+    </script>
+  </body>
+</html>
+{% endcomment %}
+{% comment %} 
+<!doctype html>
+<html>
+  <head>
+    <title>Group Chat</title>
+
+    <style>
+      body {
+        font-family: Arial;
+        background: #f0f2f5;
+        margin: 0;
+      }
+      .chat-container {
+        max-width: 800px;
+        margin: auto;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+      }
+      .chat-header {
+        padding: 15px;
+        border-bottom: 1px solid #ddd;
+      }
+      .chat-messages {
+        flex: 1;
+        padding: 15px;
+        overflow-y: auto;
+        background: #e5ddd5;
+      }
+      .message {
+        max-width: 70%;
+        margin-bottom: 10px;
+        padding: 10px;
+        border-radius: 6px;
+      }
+      .you {
+        background: #dcf8c6;
+        margin-left: auto;
+        text-align: right;
+      }
+      .other {
+        background: #fff;
+      }
+      .sender {
+        font-weight: bold;
+        font-size: 12px;
+      }
+      .message-footer {
+        font-size: 11px;
+        color: #555;
+      }
+      .chat-input {
+        display: flex;
+        padding: 10px;
+        border-top: 1px solid #ddd;
+      }
+      .chat-input input {
+        flex: 1;
+        padding: 10px;
+      }
+      .chat-input button {
+        margin-left: 10px;
+      }
+      .delivery-tooltip {
+        position: absolute;
+        background: rgba(0, 0, 0, 0.8);
+        color: #fff;
+        padding: 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        z-index: 1000;
+        pointer-events: none;
+        display: none;
+        max-width: 250px;
+        line-height: 1.4;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="chat-container">
+      <div class="chat-header">
+        <strong>👥 {{ group.name }}</strong>
+      </div>
+
+      <div class="chat-messages" id="chat-box">
+        {% for msg in messages %}
+        <div
+          class="message {% if msg.sender == request.user %}you{% else %}other{% endif %}"
+        >
+          <div class="sender">{{ msg.sender.username }}</div>
+          <div>{{ msg.text }}</div>
+
+          {% if msg.sender == request.user %}
+          <div class="message-footer" id="status-{{ msg.id }}">✔ Sent</div>
+          {% endif %}
+        </div>
+        {% empty %}
+        <p>No messages yet</p>
+        {% endfor %}
+      </div>
+
+      <div class="chat-input">
+        <input id="message-input" placeholder="Type message..." />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
+    <script>
+      let socket = null;
+      let pingInterval = null;
+      let reconnectTimeout = null;
+
+      function connectSocket() {
+        socket = new WebSocket(
+          "ws://" + window.location.host + "/ws/groups/{{ group.id }}/",
+        );
+
+        socket.onopen = () => {
+          console.log("✅ Group socket connected");
+
+          pingInterval = setInterval(() => {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({ type: "ping" }));
+            }
+          }, 25000);
+        };
+
+        socket.onclose = (e) => {
+          console.log("❌ Group socket closed", e.code);
+          clearInterval(pingInterval);
+
+          reconnectTimeout = setTimeout(() => {
+            connectSocket();
+          }, 3000);
+        };
+
+        socket.onerror = () => {
+          socket.close();
+        };
+
+        socket.onmessage = handleSocketMessage;
+      }
+
+      function handleSocketMessage(e) {
+        const data = JSON.parse(e.data);
+
+        if (data.type === "pong") return;
+
+        if (data.type === "group_message") {
+          renderMessage(data);
+          sendDeliveryAck(data.message_id);
+          sendSeenAck(data.message_id);
+        }
+
+        if (data.type === "status_update") {
+          updateStatus(data.message_id, data.status);
+        }
+      }
+
+      function sendMessage() {
+        const input = document.getElementById("message-input");
+        if (!input.value.trim()) return;
+
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ message: input.value }));
+        }
+        input.value = "";
+      }
+
+      function sendDeliveryAck(id) {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: "delivery_ack",
+              message_id: id,
+            }),
+          );
+        }
+      }
+
+      function sendSeenAck(id) {
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: "seen_ack",
+              message_id: id,
+            }),
+          );
+        }
+      }
+
+      function renderMessage(data) {
+        const box = document.getElementById("chat-box");
+        const div = document.createElement("div");
+
+        const isYou = data.sender === "{{ request.user.username }}";
+
+        div.className = "message " + (isYou ? "you" : "other");
+
+        div.innerHTML = `
+          <div class="sender">${data.sender}</div>
+          <div>${data.message}</div>
+          ${
+            isYou
+              ? `<div class="message-footer" id="status-${data.message_id}">✔ Sent</div>`
+              : ""
+          }
+        `;
+
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function updateStatus(id, status) {
+        const el = document.getElementById("status-" + id);
+        if (!el) return;
+
+        if (status === "seen") {
+          el.innerText = "✔✔ Seen";
+        } else if (status === "delivered" && el.innerText !== "✔✔ Seen") {
+          el.innerText = "✔✔ Delivered";
+        }
+      }
+
+      // Tooltip logic (unchanged)
+      let tooltip = null;
+
+      function createTooltip() {
+        if (tooltip) return;
+        tooltip = document.createElement("div");
+        tooltip.className = "delivery-tooltip";
+        document.body.appendChild(tooltip);
+      }
+
+      function hideTooltip() {
+        if (tooltip) tooltip.style.display = "none";
+      }
+
+      document.addEventListener("mouseover", function (e) {
+        const msg = e.target.closest(".message.you");
+        if (!msg) return;
+        showDeliveryDetails(msg);
+      });
+
+      document.addEventListener("mouseout", function (e) {
+        const msg = e.target.closest(".message.you");
+        if (!msg) return;
+        if (msg.contains(e.relatedTarget)) return;
+        hideTooltip();
+      });
+
+      async function showDeliveryDetails(targetEl) {
+        createTooltip();
+
+        const footer = targetEl.querySelector(".message-footer");
+        if (!footer || !footer.id.startsWith("status-")) return;
+
+        const messageId = footer.id.replace("status-", "");
+
+        const rect = targetEl.getBoundingClientRect();
+        tooltip.style.left = rect.left + "px";
+        tooltip.style.top = rect.bottom + 5 + "px";
+        tooltip.style.display = "block";
+        tooltip.innerHTML = "Loading...";
+
+        try {
+          const res = await fetch(
+            `/chat/message/${messageId}/delivery-details/`,
+          );
+          if (!res.ok) throw new Error("Failed");
+
+          const data = await res.json();
+
+          if (data.error) {
+            tooltip.innerHTML = data.error;
+            return;
+          }
+
+          if (data.length === 0) {
+            tooltip.innerHTML = "No delivery info";
+            return;
+          }
+
+          let html = "<strong>Delivery Status:</strong><br>";
+          data.forEach((d) => {
+            const status = d.delivered_at
+              ? `<span style='color:#4cd964'>Delivered at ${d.delivered_at}</span>`
+              : "<span style='color:#ff3b30'>Not delivered</span>";
+            html += `${d.user}: ${status}<br>`;
+          });
+          tooltip.innerHTML = html;
+        } catch (err) {
+          tooltip.innerHTML = "Error loading details";
+        }
+      }
+
+      connectSocket();
+    </script>
+  </body>
+</html> {% endcomment %}
+
+<!doctype html>
+<html>
+  <head>
+    <title>Group Chat</title>
+
+    <style>
+      body {
+        font-family: Arial;
+        background: #f0f2f5;
+        margin: 0;
+      }
+      .chat-container {
+        max-width: 800px;
+        margin: auto;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: #fff;
+      }
+      .chat-header {
+        padding: 15px;
+        border-bottom: 1px solid #ddd;
+      }
+      .chat-messages {
+        flex: 1;
+        padding: 15px;
+        overflow-y: auto;
+        background: #e5ddd5;
+      }
+      .message {
+        max-width: 70%;
+        margin-bottom: 10px;
+        padding: 10px;
+        border-radius: 6px;
+      }
+      .you {
+        background: #dcf8c6;
+        margin-left: auto;
+        text-align: right;
+      }
+      .other {
+        background: #fff;
+      }
+      .sender {
+        font-weight: bold;
+        font-size: 12px;
+      }
+      .message-footer {
+        font-size: 11px;
+        color: #555;
+      }
+      .chat-input {
+        display: flex;
+        padding: 10px;
+        border-top: 1px solid #ddd;
+      }
+      .chat-input input {
+        flex: 1;
+        padding: 10px;
+      }
+      .chat-input button {
+        margin-left: 10px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="chat-container">
+      <div class="chat-header">
+        <strong>👥 {{ group.name }}</strong>
+      </div>
+
+      <div class="chat-messages" id="chat-box">
+        {% for msg in messages %}
+        <div
+          class="message {% if msg.sender == request.user %}you{% else %}other{% endif %}"
+        >
+          <div class="sender">{{ msg.sender.username }}</div>
+          <div>{{ msg.text }}</div>
+
+          {% if msg.sender == request.user %}
+          <div class="message-footer" id="status-{{ msg.id }}">✔ Sent</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="chat-input">
+        <input id="message-input" placeholder="Type message..." />
+        <button onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+
+    <!-- WebSocket manager -->
+    <script src="/static/js/websocket_manager.js"></script>
+
+    <script>
+      const ws = new WebSocketManager(
+        "wss://" + window.location.host + "/ws/groups/{{ group.id }}/",
+        handleSocketMessage
+      );
+
+      ws.connect();
+
+      function handleSocketMessage(data) {
+        if (data.type === "group_message") {
+          renderMessage(data);
+          ws.send({ type: "delivery_ack", message_id: data.message_id });
+        }
+
+        if (data.type === "status_update") {
+          updateStatus(data.message_id, data.status);
+        }
+      }
+
+      function sendMessage() {
+        const input = document.getElementById("message-input");
+        if (!input.value.trim()) return;
+
+        ws.send({ message: input.value });
+        input.value = "";
+      }
+
+      function renderMessage(data) {
+        const box = document.getElementById("chat-box");
+        const div = document.createElement("div");
+
+        const isYou = data.sender === "{{ request.user.username }}";
+        div.className = "message " + (isYou ? "you" : "other");
+
+        div.innerHTML = `
+          <div class="sender">${data.sender}</div>
+          <div>${data.message}</div>
+          ${
+            isYou
+              ? `<div class="message-footer" id="status-${data.message_id}">✔ Sent</div>`
+              : ""
+          }
+        `;
+
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function updateStatus(id, status) {
+        const el = document.getElementById("status-" + id);
+        if (!el) return;
+
+        if (status === "delivered") {
+          el.innerText = "✔✔ Delivered";
+        }
+        if (status === "seen") {
+          el.innerText = "✔✔ Seen";
+        }
+      }
+
+      window.addEventListener("beforeunload", () => {
+        ws.close();
+      });
+    </script>
+  </body>
+</html>

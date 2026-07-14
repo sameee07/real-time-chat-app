@@ -1,0 +1,47 @@
+{% comment %} <!DOCTYPE html>
+<html>
+<head>
+    <title>Contact Us</title>
+</head>
+<body>
+    <h2>Send us a message</h2>
+
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit">Submit</button>
+    </form>
+</body>
+</html> {% endcomment %}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Contact Us</title>
+</head>
+<body>
+
+<h2>Send us a message</h2>
+
+<!-- 🔹 CONTACT FORM -->
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Submit</button>
+</form>
+
+<br>
+
+<!-- 🔹 EXCEL PREVIEW FORM (BELOW SUBMIT) -->
+<form method="post"
+      enctype="multipart/form-data"
+      action="{% url 'excel_preview' %}"
+      target="_blank">
+
+    {% csrf_token %}
+    <input type="file" name="excel_file" accept=".xlsx,.csv" required>
+    <button type="submit">Preview Excel</button>
+</form>
+
+</body>
+</html>

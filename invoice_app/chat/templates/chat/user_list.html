@@ -1,0 +1,149 @@
+{% comment %} <!doctype html>
+<html>
+  <head>
+    <title>Chat Users</title>
+  </head>
+  <body>
+    <h2>Select a user to chat</h2>
+
+    <ul>
+      {% for user in users %}
+      <li>
+        <a href="{% url 'chat_detail' user.id %}"> {{ user.username }} </a>
+      </li>
+      {% empty %}
+      <li>No users available</li>
+      {% endfor %}
+    </ul>
+
+    <a href="/home/">Back to Home</a>
+  </body>
+</html>
+{% endcomment %}
+
+<!doctype html>
+<html>
+  <head>
+    <title>Chats</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background: #f5f5f5;
+        margin: 0;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 500px;
+        margin: auto;
+        background: #fff;
+        padding: 20px;
+        border-radius: 6px;
+      }
+
+      h2 {
+        margin-top: 0;
+        border-bottom: 1px solid #ddd;
+        padding-bottom: 8px;
+      }
+
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+
+      li {
+        padding: 10px;
+        border-bottom: 1px solid #eee;
+      }
+
+      li a {
+        text-decoration: none;
+        color: #333;
+        display: block;
+      }
+
+      li a:hover {
+        background: #f0f0f0;
+      }
+
+      .section {
+        margin-bottom: 20px;
+      }
+
+      .section-title {
+        font-size: 14px;
+        color: #666;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+      }
+
+      .create-group {
+        display: block;
+        text-align: center;
+        margin-bottom: 20px;
+        padding: 10px;
+        background: #007bff;
+        color: #fff;
+        text-decoration: none;
+        border-radius: 4px;
+      }
+
+      .create-group:hover {
+        background: #0056b3;
+      }
+
+      .back-link {
+        display: block;
+        text-align: center;
+        margin-top: 20px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <h2>Chats</h2>
+
+      <!-- Create Group Button -->
+      <a href="/chat/create-group/" class="create-group"> ➕ Create Group </a>
+
+      <!-- GROUP CHATS -->
+      <div class="section">
+        <div class="section-title">Group Chats</div>
+
+        <ul>
+          {% if groups %} {% for group in groups %}
+          <li>
+            <a href="{% url 'group_chat_detail' group.id %}">
+              👥 {{ group.name }}
+            </a>
+          </li>
+          {% endfor %} {% else %}
+          <li>No groups created</li>
+          {% endif %}
+        </ul>
+      </div>
+
+      <!-- DIRECT MESSAGES -->
+      <div class="section">
+        <div class="section-title">Direct Messages</div>
+
+        <ul>
+          {% for user in users %}
+          <li>
+            <a href="{% url 'chat_detail' user.id %}">
+              👤 {{ user.username }}
+            </a>
+          </li>
+          {% empty %}
+          <li>No users available</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <a href="/home/" class="back-link">⬅ Back to Home</a>
+    </div>
+  </body>
+</html>

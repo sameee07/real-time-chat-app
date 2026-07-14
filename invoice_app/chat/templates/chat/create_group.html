@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+  <title>Create Group</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 6px;
+    }
+
+    h2 {
+      margin-top: 0;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+    }
+
+    label {
+      font-weight: bold;
+      display: block;
+      margin-top: 15px;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 8px;
+      margin-top: 6px;
+      box-sizing: border-box;
+    }
+
+    .users {
+      margin-top: 15px;
+      max-height: 200px;
+      overflow-y: auto;
+      border: 1px solid #ddd;
+      padding: 10px;
+    }
+
+    .user-item {
+      margin-bottom: 8px;
+    }
+
+    button {
+      margin-top: 20px;
+      width: 100%;
+      padding: 10px;
+      background: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #0056b3;
+    }
+
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Create Group</h2>
+
+  <form method="post">
+    {% csrf_token %}
+
+    <!-- Group Name -->
+    <label for="group_name">Group Name</label>
+    <input type="text" id="group_name" name="group_name" placeholder="Enter group name" required>
+
+    <!-- Members -->
+    <label>Select Members</label>
+    <div class="users">
+      {% for user in users %}
+        <div class="user-item">
+          <input type="checkbox" name="members" value="{{ user.id }}">
+          {{ user.username }}
+        </div>
+      {% empty %}
+        <p>No users available</p>
+      {% endfor %}
+    </div>
+
+    <button type="submit">Create Group</button>
+  </form>
+
+  <a href="/chat/" class="back-link">⬅ Back to Chats</a>
+
+</div>
+
+</body>
+</html>

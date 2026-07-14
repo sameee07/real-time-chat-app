@@ -1,0 +1,99 @@
+<script>
+  // websocket_manager.js
+  // Production-safe WebSocket manager
+  // Compatible with your Django Channels consumer.py
+
+  class WebSocketManager {
+    constructor(url, onMessage) {
+      this.url = url;
+      this.onMessage = onMessage;
+
+      this.socket = null;
+      this.reconnectAttempts = 0;
+      this.reconnectTimer = null;
+
+      this.BASE_DELAY = 1000; // 1s
+      this.MAX_DELAY = 30000; // 30s
+    }
+
+    connect() {
+      if (this.socket) return;
+
+      this.socket = new WebSocket(this.url);
+
+      this.socket.onopen = () => {
+        console.log("✅ WebSocket connected:", this.url);
+        this.reconnectAttempts = 0;
+      };
+
+      this.socket.onmessage = (event) => {
+        let data;
+        try {
+          data = JSON.parse(event.data);
+        } catch (err) {
+          console.error("Invalid JSON:", event.data);
+          return;
+        }
+
+        // SERVER → ping
+        if (data.type === "ping") {
+          this.send({ type: "pong" });
+          return;
+        }
+
+        // Application message
+        this.onMessage(data);
+      };
+
+      this.socket.onclose = (event) => {
+        console.warn("❌ WebSocket closed:", event.code);
+        this.socket = null;
+
+        // Normal close (logout / page unload)
+        if (event.code === 1000) return;
+
+        this.scheduleReconnect(event.code);
+      };
+
+      this.socket.onerror = () => {
+        // Force close → triggers reconnect path
+        if (this.socket) {
+          this.socket.close();
+        }
+      };
+    }
+
+    send(payload) {
+      if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+        this.socket.send(JSON.stringify(payload));
+      }
+    }
+
+    scheduleReconnect(closeCode) {
+      if (this.reconnectTimer) return;
+
+      let delay = Math.min(
+        this.BASE_DELAY * Math.pow(2, this.reconnectAttempts),
+        this.MAX_DELAY,
+      );
+
+      // Heartbeat failure → fast retry
+      if (closeCode === 4001) {
+        delay = 1000;
+      }
+
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectAttempts++;
+        this.reconnectTimer = null;
+        this.connect();
+      }, delay);
+    }
+
+    close() {
+      if (this.socket) {
+        this.socket.close(1000); // normal close
+        this.socket = null;
+      }
+    }
+  }
+</script>

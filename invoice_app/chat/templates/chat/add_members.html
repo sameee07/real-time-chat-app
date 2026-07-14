@@ -1,0 +1,113 @@
+<!doctype html>
+<html>
+<head>
+  <title>Add Members</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 500px;
+      margin: auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 6px;
+    }
+
+    h2 {
+      margin-top: 0;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 10px;
+      text-align: center;
+    }
+
+    .search-box {
+      margin-bottom: 15px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+
+    .users {
+      max-height: 250px;
+      overflow-y: auto;
+      border: 1px solid #ddd;
+      padding: 10px;
+    }
+
+    .user-item {
+      padding: 8px;
+      border-bottom: 1px solid #eee;
+    }
+
+    .user-item:last-child {
+      border-bottom: none;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 10px;
+      background: #007bff;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #0056b3;
+    }
+
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Add Members</h2>
+
+  <!-- Search (UI only) -->
+  <div class="search-box">
+    <input type="text" placeholder="Search users...">
+  </div>
+
+  <!-- USER LIST -->
+  <form method="post">
+    {% csrf_token %}
+
+    <div class="users">
+      {% for user in users %}
+        <div class="user-item">
+          <input type="checkbox" name="members" value="{{ user.id }}">
+          {{ user.username }}
+        </div>
+      {% empty %}
+        <p>No users available to add</p>
+      {% endfor %}
+    </div>
+
+    <button type="submit">Add Selected Members</button>
+  </form>
+
+  <a href="#" class="back-link">⬅ Back to Group Info</a>
+
+</div>
+
+</body>
+</html>
